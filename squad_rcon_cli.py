@@ -39,12 +39,13 @@ from enum import IntEnum
 from typing import Callable
 
 # ---------------------------------------------------------------------------
-# Minimal Squad RCON protocol (UE4 RCON, not Valve Source RCON)
+# Minimal Squad RCON protocol (Source RCON framing with Squad extensions)
 #
 # Key differences from Valve's Source RCON:
 #   - Packet type 0x01 (CHAT_VALUE) for unsolicited server push messages
-#   - A 7-byte follow-response blob trails every empty end-of-response packet
-#   - Multi-packet: send command + empty sentinel, collect until empty response
+#   - Multi-packet: send command + empty sentinel; the sentinel returns two
+#     empty type-0 packets, and a 7-byte follow-response blob trails the second
+#   - Wrong password closes the socket (~250 ms) with no id -1 AUTH_RESPONSE
 #
 # This protocol layer is a proven implementation kept byte-for-byte stable so it
 # matches Squad's actual wire format (verified against a live server).
@@ -55,9 +56,10 @@ PACKET_HEADER_SIZE = 12  # size(4) + id(4) + type(4)
 
 # The server enforces 14..4096 only on packets it receives. Its own replies
 # split at ~4096 characters, so the size field overshoots in bytes on multibyte
-# UTF-8 player names (4149 observed live) and legitimate chunks reach ~16 KB.
-# 64 KB accepts those while rejecting the size fields read out of misframed
-# text, which land in the hundreds of millions or go negative.
+# UTF-8 player names (4,127 bytes total / 4,123-byte size field observed live)
+# and legitimate chunks reach ~16 KiB by calculation. 64 KiB accepts those while
+# rejecting size fields read out of misframed text, which land in the hundreds
+# of millions or go negative.
 MIN_PACKET_SIZE = 10  # id(4) + type(4) + two nulls, empty body
 MAX_PACKET_SIZE = 65536
 
